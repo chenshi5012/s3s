@@ -233,7 +233,10 @@ impl fmt::Debug for Body {
         match &self.kind {
             Kind::Empty => {}
             Kind::Once { inner } => {
-                d.field("once", inner);
+                // Only log the byte length to avoid leaking sensitive response body
+                // content (e.g. SecretAccessKey / SessionToken in STS XML responses)
+                // into debug logs.
+                d.field("once", &format_args!("{} bytes", inner.len()));
             }
             Kind::Hyper { inner } => {
                 d.field("hyper", inner);
@@ -463,6 +466,9 @@ mod tests {
         let debug = format!("{body:?}");
         assert!(debug.contains("Body"));
         assert!(debug.contains("once"));
+        // Sensitive body content must NOT appear; only the byte length is logged.
+        assert!(debug.contains("2 bytes"), "expected '2 bytes' in: {debug}");
+        assert!(!debug.contains("hi"), "raw body content must not appear in debug output");
     }
 
     #[tokio::test]
